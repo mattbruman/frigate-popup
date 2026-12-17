@@ -2,7 +2,7 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.1.0';
+const CARD_VERSION = '1.2.0';
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
 
@@ -31,6 +31,7 @@ const DEFAULT_CONFIG = {
   show_timestamps: true,
   show_status: true,
   title: '',
+  debug: false,
 };
 
 function prettify(name) {
@@ -348,6 +349,14 @@ const STYLES = `
     width: 18px;
   }
 
+  .debug {
+    color: var(--fpc-dim);
+    font-size: 11px;
+    padding: 0 14px 12px;
+    position: relative;
+    z-index: 1;
+  }
+
   .flux {
     inset: 0;
     pointer-events: none;
@@ -639,6 +648,8 @@ class FrigatePopupCard extends HTMLElement {
     this._holdTimer = null;
     this._fetchTokens = new Map();
     this._unmatchedCameras = new Set();
+    this._eventCount = 0;
+    this._lastEvent = null;
 
     this._renderScheduled = false;
   }
@@ -690,6 +701,7 @@ class FrigatePopupCard extends HTMLElement {
       show_timestamps: config.show_timestamps !== false,
       show_status: config.show_status !== false,
       title: typeof config.title === 'string' ? config.title : '',
+      debug: config.debug === true,
     };
     this._cameraLookup = new Map(
       this._config.cameras.map((cam) => [FrigatePopupCard._normalize(cam), cam])
@@ -787,6 +799,17 @@ class FrigatePopupCard extends HTMLElement {
     if (!data || typeof data !== 'object') {
       return;
     }
+    this._eventCount += 1;
+    const info = data.after || data.before || {};
+    this._lastEvent = {
+      type: data.type || '(none)',
+      camera: info.camera || '(none)',
+      label: info.label || '(none)',
+    };
+    if (this._config.debug) {
+      console.log('frigate-popup-card debug event:', data);
+    }
+    this._scheduleRender();
     const type = data.type;
     const event = type === 'end' && data.before ? data.before : data.after;
     if (!event || !event.id || !event.camera) {
@@ -1105,6 +1128,7 @@ class FrigatePopupCard extends HTMLElement {
           <header>${headerParts.join('')}</header>
           ${chips ? `<div class="status">${chips}</div>` : ''}
           ${body}
+          ${this._config.debug ? `<div class="debug">Debug: ${this._eventCount} event(s) received${this._lastEvent ? ` &middot; last: type=${this._escape(this._lastEvent.type)} camera=${this._escape(this._lastEvent.camera)} label=${this._escape(this._lastEvent.label)}` : ' &middot; none yet'}</div>` : ''}
         </div>
       </ha-card>
     `;
@@ -1179,6 +1203,14 @@ class FrigatePopupCardEditor extends HTMLElement {
     if (name === 'cameras') {
       return parseList(config.cameras).join(', ');
     }
+    if (name === 'cameras_extra') {
+      const known = new Set(
+        this._discoveredCameras().map((cam) => FrigatePopupCard._normalize(cam))
+      );
+      return parseList(config.cameras)
+        .filter((cam) => !known.has(FrigatePopupCard._normalize(cam)))
+        .join(', ');
+    }
     if (name === 'labels') {
       return parseList(config.labels).join(', ') || 'person';
     }
@@ -1221,12 +1253,66 @@ class FrigatePopupCardEditor extends HTMLElement {
     this.dispatchEvent(event);
   }
 
+  _toggleCamera(cam, checked) {
+    if (!this._config) {
+      return;
+    }
+    const next = { ...this._config };
+    const current = parseList(next.cameras);
+    const matches = (c) =>
+      FrigatePopupCard._normalize(c) === FrigatePopupCard._normalize(cam);
+    next.cameras = checked
+      ? current.some(matches)
+        ? current
+        : [...current, cam]
+      : current.filter((c) => !matches(c));
+    this._config = next;
+    this._dispatch();
+  }
+
+  _updateCamerasFromForm(extraText) {
+    if (!this._config) {
+      return;
+    }
+    const next = { ...this._config };
+    const form = this.shadowRoot.querySelector('.form');
+    const checked = form
+      ? [...form.querySelectorAll('input[type="checkbox"][data-camera]')]
+          .filter((el) => el.checked)
+          .map((el) => el.getAttribute('data-camera'))
+      : [];
+    const known = new Set(
+      this._discoveredCameras().map((cam) => FrigatePopupCard._normalize(cam))
+    );
+    const extras = parseList(extraText).filter(
+      (cam) => !known.has(FrigatePopupCard._normalize(cam))
+    );
+    const merged = [...checked];
+    for (const cam of extras) {
+      if (
+        !merged.some(
+          (m) => FrigatePopupCard._normalize(m) === FrigatePopupCard._normalize(cam)
+        )
+      ) {
+        merged.push(cam);
+      }
+    }
+    next.cameras = merged;
+    this._config = next;
+    this._dispatch();
+  }
+
   _render() {
-    if (this._built) {
+    const discovered = this._discoveredCameras();
+    const structureKey = discovered.join('|');
+    if (this._built && structureKey === this._structureKey) {
       this._syncHint();
       return;
     }
-    this.shadowRoot.innerHTML = `
+    this._structureKey = structureKey;
+
+    if (!this._built) {
+      this.shadowRoot.innerHTML = `
         <style>
           :host {
             display: block;
@@ -1271,21 +1357,71 @@ class FrigatePopupCardEditor extends HTMLElement {
             display: flex;
             gap: 8px;
           }
+          .checks {
+            display: grid;
+            gap: 4px;
+            grid-template-columns: 1fr 1fr;
+          }
+          .check {
+            align-items: center;
+            display: flex;
+            font-size: 13px;
+            gap: 8px;
+            padding: 4px 0;
+          }
+          .check input {
+            margin: 0;
+          }
         </style>
         <div class="form"></div>
       `;
+    }
     this._built = true;
 
     const form = this.shadowRoot.querySelector('.form');
-    const discovered = this._discoveredCameras();
     const hint = discovered.length
-      ? `${EDITOR_SCHEMA_HINT} Detected: ${discovered.join(', ')}`
-      : `${EDITOR_SCHEMA_HINT} None detected yet - they appear once the Frigate integration provides person occupancy sensors.`;
+      ? 'Detected from your Frigate person occupancy sensors.'
+      : 'No Frigate cameras detected yet - they appear once the Frigate integration provides person occupancy sensors. Enter names manually below.';
     this._lastHint = hint;
+
+    const selected = new Set(
+      parseList(this._config && this._config.cameras).map((cam) =>
+        FrigatePopupCard._normalize(cam)
+      )
+    );
+    const cameraSection =
+      discovered.length > 0
+        ? `
+      <div class="row">
+        <label>Frigate cameras</label>
+        <div class="checks">
+          ${discovered
+            .map(
+              (cam) => `
+            <label class="check" for="chk-cam-${this._escapeAttr(cam)}">
+              <input type="checkbox" data-camera="${this._escapeAttr(cam)}" id="chk-cam-${this._escapeAttr(cam)}" ${selected.has(FrigatePopupCard._normalize(cam)) ? 'checked' : ''}>
+              <span>${this._escapeAttr(cam)}</span>
+            </label>`
+            )
+            .join('')}
+        </div>
+        <span class="hint">${hint}</span>
+      </div>
+      <div class="row">
+        <label for="in-cameras_extra">Additional cameras not listed above (comma-separated)</label>
+        <input id="in-cameras_extra" type="text" data-name="cameras_extra" value="${this._escapeAttr(this._value('cameras_extra'))}">
+      </div>
+    `
+        : `
+      <div class="row">
+        <label for="in-cameras">Frigate cameras (comma-separated)</label>
+        <input id="in-cameras" type="text" data-name="cameras" value="${this._escapeAttr(this._value('cameras'))}">
+        <span class="hint">${hint}</span>
+      </div>
+    `;
 
     const rows = [
       { name: 'frigate_instance_id', label: 'Frigate instance ID (MQTT client_id)', type: 'text' },
-      { name: 'cameras', label: 'Frigate cameras (comma-separated)', type: 'text', hint },
       { name: 'labels', label: 'Labels to track (comma-separated)', type: 'text' },
       { name: 'columns', label: 'Columns', type: 'number', min: 1, max: 8 },
       { name: 'rows', label: 'Rows', type: 'number', min: 1, max: 8 },
@@ -1305,6 +1441,7 @@ class FrigatePopupCardEditor extends HTMLElement {
     `;
 
     form.innerHTML = `
+      ${cameraSection}
       ${rows
         .map((row) => {
           const value = this._value(row.name);
@@ -1335,11 +1472,27 @@ class FrigatePopupCardEditor extends HTMLElement {
         ${toggleRow('show_camera_names', 'Show camera names')}
         ${toggleRow('show_timestamps', 'Show timestamps')}
       </div>
-      ${toggleRow('show_status', 'Show camera status chips')}
+      <div class="pair">
+        ${toggleRow('show_status', 'Show camera status chips')}
+        ${toggleRow('debug', 'Show debug info (troubleshooting)')}
+      </div>
     `;
 
     for (const el of form.querySelectorAll('input, select')) {
+      const cam = el.getAttribute('data-camera');
+      if (cam) {
+        el.addEventListener('change', () => {
+          this._toggleCamera(cam, el.checked);
+        });
+        continue;
+      }
       const name = el.getAttribute('data-name');
+      if (name === 'cameras_extra') {
+        el.addEventListener('input', () => {
+          this._updateCamerasFromForm(el.value);
+        });
+        continue;
+      }
       const eventName = el.type === 'checkbox' ? 'change' : 'input';
       el.addEventListener(eventName, () => {
         this._update(name, el.type === 'checkbox' ? el.checked : el.value);
@@ -1356,7 +1509,17 @@ class FrigatePopupCardEditor extends HTMLElement {
     if (!form) {
       return;
     }
+    const selected = new Set(
+      parseList(this._config.cameras).map((cam) =>
+        FrigatePopupCard._normalize(cam)
+      )
+    );
     for (const el of form.querySelectorAll('input, select')) {
+      const cam = el.getAttribute('data-camera');
+      if (cam) {
+        el.checked = selected.has(FrigatePopupCard._normalize(cam));
+        continue;
+      }
       const name = el.getAttribute('data-name');
       const value = this._value(name);
       if (el.type === 'checkbox') {

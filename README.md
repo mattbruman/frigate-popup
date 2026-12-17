@@ -71,7 +71,7 @@ All options are editable from the card's visual editor.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `cameras` | list | - | Frigate camera names (e.g. `front_door`). The editor lists the cameras it detects. |
+| `cameras` | list | - | Frigate camera names (e.g. `front_door`). The editor shows a checkbox list of the cameras it detects from your Frigate `person_occupancy` sensors; undetected cameras can be typed into the additional-cameras field. |
 | `labels` | list | `person` | Frigate labels to track. |
 | `frigate_instance_id` | string | `frigate` | The Frigate MQTT `client_id` of your Frigate instance (defaults to `frigate`). Only needs changing for multiple Frigate instances or a custom `client_id`. |
 | `columns` | number | `3` | Grid columns. |
@@ -82,6 +82,7 @@ All options are editable from the card's visual editor.
 | `show_camera_names` | bool | `true` | Overlay the camera name on each tile. |
 | `show_timestamps` | bool | `true` | Overlay the detection time on each tile. |
 | `show_status` | bool | `true` | Show a chip per camera that lights up while that camera is detecting. |
+| `debug` | bool | `false` | Show a debug line with the number of Frigate events received and the last event's type/camera/label (also logs full events to the browser console). |
 
 ## Themes
 
