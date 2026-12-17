@@ -38,13 +38,13 @@ refetched so the tile shows Frigate's final "best" snapshot.
 
 ### Manual
 
-Download [`frigate-popup-card.js`](frigate-popup-card.js) into
+Download [`frigate-popup.js`](frigate-popup.js) into
 `config/www/`, then add the resource:
 
 ```yaml
 lovelace:
   resources:
-    - url: /local/frigate-popup-card.js
+    - url: /local/frigate-popup.js
       type: module
 ```
 
