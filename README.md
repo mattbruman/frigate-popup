@@ -6,7 +6,7 @@ on screen for a hold period that **only starts once the last camera stops
 detecting a person**. Built to live inside a [Bubble Card](https://github.com/Clooos/Bubble-Card)
 popup, but works standalone too.
 
-![Themes](https://img.shields.io/badge/themes-10-ff6ec7)
+![Themes](https://img.shields.io/badge/themes-11-ff6ec7)
 
 ## How it works
 
@@ -98,7 +98,8 @@ from a Home Assistant theme or `card-mod` by targeting `frigate-popup-card`.
 | `default` | Follows your Home Assistant theme |
 | `cyberpunk` | Neon cyan/magenta on black, glow |
 | `lcars` | Starship console: orange LCARS header and pill shapes |
-| `pipboy` | Wasteland terminal: amber phosphor with scanlines |
+| `pipboy` | Wasteland terminal: green phosphor with scanlines |
+| `pipboy_amber` | Wasteland terminal: amber phosphor with scanlines |
 | `matrix` | Digital rain: green phosphor on black with rain streaks |
 | `tron` | The grid: cyan glow on deep blue with grid lines |
 | `nostromo` | MU/TH/UR terminal: pale green CRT with scanlines |

@@ -2,7 +2,7 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.5.0';
+const CARD_VERSION = '1.6.0';
 const MIN_TILE_WIDTH = 240;
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
@@ -12,6 +12,7 @@ const THEMES = [
   { value: 'cyberpunk', label: 'Cyberpunk' },
   { value: 'lcars', label: 'LCARS (starship console)' },
   { value: 'pipboy', label: 'Pip-Boy (wasteland terminal)' },
+  { value: 'pipboy_amber', label: 'Pip-Boy Amber (wasteland terminal)' },
   { value: 'matrix', label: 'Matrix (digital rain)' },
   { value: 'tron', label: 'Tron (the grid)' },
   { value: 'nostromo', label: 'Nostromo (MU/TH/UR terminal)' },
@@ -491,6 +492,26 @@ const THEME_VARS = {
   `,
   pipboy: `
     :host {
+      --fpc-bg: #0a0f0a;
+      --fpc-surface: #101a11;
+      --fpc-border: #1f5c33;
+      --fpc-text: #2bd97e;
+      --fpc-dim: #1a7a45;
+      --fpc-accent: #2bd97e;
+      --fpc-accent-2: #a9ffcb;
+      --fpc-badge-bg: rgba(0, 18, 5, 0.8);
+      --fpc-badge-text: #2bd97e;
+      --fpc-font: 'VT323', 'Courier New', monospace;
+      --fpc-radius: 6px;
+      --fpc-glow: 0 0 6px rgba(43, 217, 126, 0.7);
+      --fpc-font-weight: 400;
+      --fpc-text-transform: uppercase;
+      --fpc-letter-spacing: 0.06em;
+    }
+    ha-card { box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6); }
+  `,
+  pipboy_amber: `
+    :host {
       --fpc-bg: #16130b;
       --fpc-surface: #1f1a0e;
       --fpc-border: #8a6d1f;
@@ -640,6 +661,7 @@ const DECORATIONS = {
   cyberpunk: [],
   lcars: [],
   pipboy: ['fpc-crt'],
+  pipboy_amber: ['fpc-crt'],
   matrix: ['fpc-crt', 'fpc-rain'],
   tron: ['fpc-grid-bg'],
   nostromo: ['fpc-crt'],
