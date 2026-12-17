@@ -638,6 +638,7 @@ class FrigatePopupCard extends HTMLElement {
     this._activeEvents = new Map();
     this._holdTimer = null;
     this._fetchTokens = new Map();
+    this._unmatchedCameras = new Set();
 
     this._renderScheduled = false;
   }
@@ -690,6 +691,9 @@ class FrigatePopupCard extends HTMLElement {
       show_status: config.show_status !== false,
       title: typeof config.title === 'string' ? config.title : '',
     };
+    this._cameraLookup = new Map(
+      this._config.cameras.map((cam) => [FrigatePopupCard._normalize(cam), cam])
+    );
 
     if (this._hass && !this._unsubEvents && !this._subscribing) {
       this._subscribe();
@@ -765,6 +769,12 @@ class FrigatePopupCard extends HTMLElement {
     }
   }
 
+  static _normalize(name) {
+    return String(name || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+  }
+
   _handleEventPayload(payload) {
     let data = payload;
     if (typeof payload === 'string') {
@@ -782,14 +792,27 @@ class FrigatePopupCard extends HTMLElement {
     if (!event || !event.id || !event.camera) {
       return;
     }
-    const cameras = new Set(this._config.cameras);
-    if (cameras.size && !cameras.has(event.camera)) {
+    const cameraKey = FrigatePopupCard._normalize(event.camera);
+    const knownCamera = this._cameraLookup.get(cameraKey);
+    if (this._cameraLookup.size && !knownCamera) {
+      if (!this._unmatchedCameras.has(event.camera)) {
+        this._unmatchedCameras.add(event.camera);
+        console.warn(
+          `frigate-popup-card: received a Frigate event from camera "${event.camera}" ` +
+            `(label "${event.label}") which is not in the configured cameras ` +
+            `[${[...this._cameraLookup.values()].join(', ')}]. ` +
+            'Update the card configuration with this exact camera name to show its snapshots.'
+        );
+        this._scheduleRender();
+      }
       return;
     }
     const labels = new Set(this._config.labels);
     if (labels.size && !labels.has(event.label)) {
       return;
     }
+
+    this._unmatchedCameras.delete(event.camera);
 
     if (type === 'new') {
       this._onDetectionStart(event);
@@ -959,8 +982,9 @@ class FrigatePopupCard extends HTMLElement {
   }
 
   _cameraActive(camera) {
+    const key = FrigatePopupCard._normalize(camera);
     for (const cam of this._activeEvents.values()) {
-      if (cam === camera) {
+      if (FrigatePopupCard._normalize(cam) === key) {
         return true;
       }
     }
@@ -1043,10 +1067,18 @@ class FrigatePopupCard extends HTMLElement {
     } else if (this._subscribeError) {
       body = `<div class="error">${this._escape(this._subscribeError)}</div>`;
     } else if (this._images.length === 0) {
+      const unmatched = [...this._unmatchedCameras];
+      const mismatchNote =
+        this._config.cameras.length > 0 && unmatched.length > 0
+          ? `<span class="note">Receiving events from: <b>${unmatched
+              .map((cam) => this._escape(cam))
+              .join(', ')}</b>.<br>Edit this card and set "Frigate cameras" to those exact names.</span>`
+          : '';
       body = `
         <div class="idle">
           <span class="icon">${holding ? '&#9209;' : '&#128100;'}</span>
           <span class="note">${idleMessage}</span>
+          ${mismatchNote}
         </div>
       `;
     } else {
