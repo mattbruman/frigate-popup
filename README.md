@@ -23,6 +23,10 @@ popup, but works standalone too.
 4. A new detection while the countdown is pending cancels it and keeps
    collecting.
 
+The grid is animated: new snapshots slide in, existing tiles glide aside to
+make room (FLIP animation), and when Frigate updates an event's snapshot the
+new image crossfades over the old one instead of flashing.
+
 Events arrive over the Home Assistant websocket through the
 [Frigate integration](https://github.com/blakeblackshear/frigate-hass-integration)
 (v5.0+, no MQTT broker required in Home Assistant). Thumbnails are proxied

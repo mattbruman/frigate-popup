@@ -2,7 +2,7 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.6.0';
+const CARD_VERSION = '1.7.0';
 const MIN_TILE_WIDTH = 240;
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
@@ -272,7 +272,22 @@ const STYLES = `
     display: block;
     height: 100%;
     object-fit: cover;
+    transition: opacity 0.4s ease;
     width: 100%;
+  }
+
+  .tile .imgwrap img.fpc-fade {
+    inset: 0;
+    opacity: 0;
+    position: absolute;
+  }
+
+  .tile .imgwrap img.fpc-fade.fpc-shown {
+    opacity: 1;
+  }
+
+  [hidden] {
+    display: none !important;
   }
 
   .tile .stamp {
@@ -1080,8 +1095,8 @@ class FrigatePopupCard extends HTMLElement {
   }
 
   _render() {
-    const theme = this._config.theme;
-    const decor = (DECORATIONS[theme] || []).join(' ');
+    this._ensureSkeleton();
+    const theme = this._skeletonTheme;
 
     const capacity = this._config.columns * this._config.rows;
     const shown = this._images.slice(0, capacity);
@@ -1095,74 +1110,6 @@ class FrigatePopupCard extends HTMLElement {
       );
       cols = Math.min(cols, maxCols);
     }
-    const tiles = [];
-    for (const image of shown) {
-      const url = this._imageUrls.get(image.id) || image.url;
-      const time = this._config.show_timestamps ? this._formatTime(image.startTime) : '';
-      const cam = this._config.show_camera_names ? prettify(image.camera) : '';
-      const inner = url
-        ? `<img src="${url}" alt="Person detected on ${cam || 'camera'}">`
-        : `<div class="placeholder"><span class="placeholder-icon">&#9203;</span></div>`;
-      const labelParts = [];
-      if (cam) {
-        labelParts.push(`<span class="cam">${this._escape(cam)}</span>`);
-      }
-      const live = image.active ? '<span class="live"></span>' : '';
-      tiles.push(`
-        <div class="tile">
-          <div class="imgwrap">
-            ${inner}
-            ${labelParts.length ? `<div class="label">${live}${labelParts.join('')}</div>` : ''}
-          </div>
-          ${time ? `<div class="stamp">${this._escape(time)}</div>` : ''}
-        </div>
-      `);
-    }
-
-    const chips = this._config.show_status
-      ? this._config.cameras
-          .map((cam) => {
-            const active = this._cameraActive(cam);
-            return `<span class="chip${active ? ' active' : ''}"><span class="dot"></span>${this._escape(prettify(cam))}</span>`;
-          })
-          .join('')
-      : '';
-
-    const holding = this._holdTimer != null && this._images.length > 0;
-    const idleMessage = holding
-      ? 'Holding last detections...'
-      : this._subscribeError
-        ? ''
-        : 'Waiting for person detection...';
-
-    let body;
-    if (this._config.cameras.length === 0) {
-      body = `
-        <div class="idle">
-          <span class="icon">&#128247;</span>
-          <span class="note">No cameras configured. Edit this card to add Frigate camera names.</span>
-        </div>
-      `;
-    } else if (this._subscribeError) {
-      body = `<div class="error">${this._escape(this._subscribeError)}</div>`;
-    } else if (this._images.length === 0) {
-      const unmatched = [...this._unmatchedCameras];
-      const mismatchNote =
-        this._config.cameras.length > 0 && unmatched.length > 0
-          ? `<span class="note">Receiving events from: <b>${unmatched
-              .map((cam) => this._escape(cam))
-              .join(', ')}</b>.<br>Edit this card and set "Frigate cameras" to those exact names.</span>`
-          : '';
-      body = `
-        <div class="idle">
-          <span class="icon">${holding ? '&#9209;' : '&#128100;'}</span>
-          <span class="note">${idleMessage}</span>
-          ${mismatchNote}
-        </div>
-      `;
-    } else {
-      body = `<div class="grid" style="--fpc-columns: ${cols}">${tiles.join('')}</div>`;
-    }
 
     const headerParts = [];
     if (theme === 'hal9000') {
@@ -1170,26 +1117,13 @@ class FrigatePopupCard extends HTMLElement {
     }
     const titleText = this._config.title || 'Frigate Detections';
     headerParts.push(`<div class="title">${this._escape(titleText)}</div>`);
-    if (this._images.length > 0) {
+    if (shown.length > 0) {
       headerParts.push(
         '<button class="clear-btn" type="button" data-action="clear">Clear</button>'
       );
     }
-
-    this.shadowRoot.innerHTML = `
-      <style>${STYLES}${THEME_VARS[theme] || ''}</style>
-      <ha-card class="${decor}">
-        <div class="frame">
-          ${theme === 'back_to_the_future' ? '<div class="flux" aria-hidden="true"><span class="arm a1"></span><span class="arm a2"></span><span class="arm a3"></span><span class="hub"></span></div>' : ''}
-          <header>${headerParts.join('')}</header>
-          ${chips ? `<div class="status">${chips}</div>` : ''}
-          ${body}
-          ${this._config.debug ? `<div class="debug">Debug v${CARD_VERSION}: ${this._eventCount} event(s) received${this._lastEvent ? ` &middot; last: type=${this._escape(this._lastEvent.type)} camera=${this._escape(this._lastEvent.camera)} label=${this._escape(this._lastEvent.label)}` : ' &middot; none yet'}</div>` : ''}
-        </div>
-      </ha-card>
-    `;
-
-    const clearBtn = this.shadowRoot.querySelector('[data-action="clear"]');
+    this._header.innerHTML = headerParts.join('');
+    const clearBtn = this._header.querySelector('[data-action="clear"]');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
         if (this._holdTimer) {
@@ -1198,6 +1132,255 @@ class FrigatePopupCard extends HTMLElement {
         }
         this._clearGallery();
       });
+    }
+
+    if (this._config.show_status && this._config.cameras.length > 0) {
+      this._status.hidden = false;
+      this._status.innerHTML = this._config.cameras
+        .map((cam) => {
+          const active = this._cameraActive(cam);
+          return `<span class="chip${active ? ' active' : ''}"><span class="dot"></span>${this._escape(prettify(cam))}</span>`;
+        })
+        .join('');
+    } else {
+      this._status.hidden = true;
+      this._status.innerHTML = '';
+    }
+
+    const holding = this._holdTimer != null && this._images.length > 0;
+    if (this._config.cameras.length === 0) {
+      this._grid.hidden = true;
+      this._error.hidden = true;
+      this._idle.hidden = false;
+      this._idle.innerHTML =
+        '<span class="icon">&#128247;</span><span class="note">No cameras configured. Edit this card to add Frigate camera names.</span>';
+    } else if (this._subscribeError) {
+      this._grid.hidden = true;
+      this._idle.hidden = true;
+      this._error.hidden = false;
+      this._error.innerHTML = this._escape(this._subscribeError);
+    } else if (shown.length === 0) {
+      this._error.hidden = true;
+      this._updateGrid([], cols);
+      this._idle.hidden = false;
+      const unmatched = [...this._unmatchedCameras];
+      const mismatchNote =
+        unmatched.length > 0
+          ? `<span class="note">Receiving events from: <b>${unmatched
+              .map((cam) => this._escape(cam))
+              .join(', ')}</b>.<br>Edit this card and set "Frigate cameras" to those exact names.</span>`
+          : '';
+      this._idle.innerHTML = `<span class="icon">${holding ? '&#9209;' : '&#128100;'}</span><span class="note">${holding ? 'Holding last detections...' : 'Waiting for person detection...'}</span>${mismatchNote}`;
+    } else {
+      this._idle.hidden = true;
+      this._error.hidden = true;
+      this._updateGrid(shown, cols);
+    }
+
+    if (this._config.debug) {
+      this._debugEl.hidden = false;
+      this._debugEl.innerHTML = `Debug v${CARD_VERSION}: ${this._eventCount} event(s) received${this._lastEvent ? ` &middot; last: type=${this._escape(this._lastEvent.type)} camera=${this._escape(this._lastEvent.camera)} label=${this._escape(this._lastEvent.label)}` : ' &middot; none yet'}`;
+    } else {
+      this._debugEl.hidden = true;
+    }
+  }
+
+  _ensureSkeleton() {
+    const theme = this._config.theme;
+    if (this._grid && this._skeletonTheme === theme && this.shadowRoot.contains(this._grid)) {
+      return;
+    }
+    const decor = (DECORATIONS[theme] || []).join(' ');
+    const flux =
+      theme === 'back_to_the_future'
+        ? '<div class="flux" aria-hidden="true"><span class="arm a1"></span><span class="arm a2"></span><span class="arm a3"></span><span class="hub"></span></div>'
+        : '';
+    this.shadowRoot.innerHTML = `
+      <style>${STYLES}${THEME_VARS[theme] || ''}</style>
+      <ha-card class="${decor}">
+        <div class="frame">
+          ${flux}
+          <header></header>
+          <div class="status" hidden></div>
+          <div class="grid" hidden></div>
+          <div class="idle" hidden></div>
+          <div class="error" hidden></div>
+          <div class="debug" hidden></div>
+        </div>
+      </ha-card>
+    `;
+    this._skeletonTheme = theme;
+    this._header = this.shadowRoot.querySelector('header');
+    this._status = this.shadowRoot.querySelector('.status');
+    this._grid = this.shadowRoot.querySelector('.grid');
+    this._idle = this.shadowRoot.querySelector('.idle');
+    this._error = this.shadowRoot.querySelector('.error');
+    this._debugEl = this.shadowRoot.querySelector('.debug');
+  }
+
+  _updateGrid(shown, cols) {
+    const grid = this._grid;
+    if (!shown.length) {
+      for (const el of [...grid.children]) {
+        if (el.dataset.fading) continue;
+        el.dataset.fading = '1';
+        if (el.animate) {
+          el.animate(
+            [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.94)' }],
+            { duration: 240, easing: 'ease' }
+          ).onfinish = () => el.remove();
+        } else {
+          el.remove();
+        }
+      }
+      setTimeout(() => {
+        if (![...grid.children].some((el) => !el.dataset.fading)) {
+          grid.hidden = true;
+        }
+      }, 280);
+      return;
+    }
+    grid.hidden = false;
+    grid.style.setProperty('--fpc-columns', cols);
+
+    const live = [...grid.children].filter((el) => !el.dataset.fading);
+    const rects = new Map();
+    for (const el of live) {
+      rects.set(el.dataset.id, el.getBoundingClientRect());
+    }
+    const byId = new Map(live.map((el) => [el.dataset.id, el]));
+
+    const pairs = [];
+    let index = 0;
+    for (const image of shown) {
+      let tile = byId.get(image.id);
+      const isNew = !tile;
+      if (isNew) {
+        tile = this._buildTileElement(image);
+      } else {
+        byId.delete(image.id);
+      }
+      grid.insertBefore(tile, grid.children[index] || null);
+      if (isNew && tile.animate) {
+        tile.animate(
+          [
+            { opacity: 0, transform: 'translateX(-24px) scale(0.95)' },
+            { opacity: 1, transform: 'translateX(0) scale(1)' },
+          ],
+          { duration: 300, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }
+        );
+      }
+      index += 1;
+      pairs.push([tile, image]);
+    }
+
+    for (const [tile, image] of pairs) {
+      this._updateTileElement(tile, image);
+    }
+
+    for (const el of byId.values()) {
+      el.dataset.fading = '1';
+      if (el.animate) {
+        el.animate(
+          [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.94)' }],
+          { duration: 240, easing: 'ease' }
+        ).onfinish = () => el.remove();
+      } else {
+        el.remove();
+      }
+    }
+
+    for (const el of grid.children) {
+      if (el.dataset.fading) continue;
+      const old = rects.get(el.dataset.id);
+      if (!old || !el.animate) continue;
+      const now = el.getBoundingClientRect();
+      const dx = old.left - now.left;
+      const dy = old.top - now.top;
+      if (dx || dy) {
+        el.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: 'translate(0, 0)' },
+          ],
+          { duration: 320, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }
+        );
+      }
+    }
+  }
+
+  _buildTileElement(image) {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.dataset.id = image.id;
+    const imgwrap = document.createElement('div');
+    imgwrap.className = 'imgwrap';
+    imgwrap.innerHTML =
+      '<div class="placeholder"><span class="placeholder-icon">&#9203;</span></div>';
+    tile.appendChild(imgwrap);
+    return tile;
+  }
+
+  _updateTileElement(tile, image) {
+    const imgwrap = tile.querySelector('.imgwrap');
+    const url = this._imageUrls.get(image.id) || image.url;
+    const current = imgwrap.querySelector('img');
+    if (url && (!current || current.getAttribute('src') !== url)) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = 'Person detected';
+      img.classList.add('fpc-fade');
+      img.addEventListener('load', () => {
+        img.classList.add('fpc-shown');
+        setTimeout(() => {
+          if (!img.isConnected) return;
+          for (const el of imgwrap.querySelectorAll('img')) {
+            if (el !== img && !el.classList.contains('fpc-fade')) {
+              el.remove();
+            }
+          }
+          img.classList.remove('fpc-fade');
+        }, 420);
+      });
+      imgwrap.insertBefore(img, imgwrap.firstChild);
+      const placeholder = imgwrap.querySelector('.placeholder');
+      if (placeholder) {
+        placeholder.remove();
+      }
+    }
+
+    const cam = this._config.show_camera_names ? prettify(image.camera) : '';
+    let label = imgwrap.querySelector('.label');
+    const liveHtml = image.active ? '<span class="live"></span>' : '';
+    const labelHtml = cam
+      ? `${liveHtml}<span class="cam">${this._escape(cam)}</span>`
+      : liveHtml;
+    if (labelHtml) {
+      if (!label) {
+        label = document.createElement('div');
+        label.className = 'label';
+        imgwrap.appendChild(label);
+      }
+      label.innerHTML = labelHtml;
+    } else if (label) {
+      label.remove();
+    }
+
+    const time = this._config.show_timestamps
+      ? this._formatTime(image.startTime)
+      : '';
+    let stamp = tile.querySelector('.stamp');
+    if (time) {
+      if (!stamp) {
+        stamp = document.createElement('div');
+        stamp.className = 'stamp';
+        tile.appendChild(stamp);
+      }
+      if (stamp.textContent !== time) {
+        stamp.textContent = time;
+      }
+    } else if (stamp) {
+      stamp.remove();
     }
   }
 
