@@ -77,8 +77,9 @@ All options are editable from the card's visual editor.
 | `cameras` | list | - | Frigate camera names (e.g. `front_door`). The editor shows a checkbox list of the cameras it detects from your Frigate `person_occupancy` sensors; undetected cameras can be typed into the additional-cameras field. |
 | `labels` | list | `person` | Frigate labels to track. |
 | `frigate_instance_id` | string | `frigate` | The Frigate MQTT `client_id` of your Frigate instance (defaults to `frigate`). Only needs changing for multiple Frigate instances or a custom `client_id`. |
-| `columns` | number | `3` | Maximum grid columns. The grid only uses as many columns as there are snapshots, and never shrinks tiles below ~180px - extra snapshots wrap to additional rows instead. |
+| `columns` | number | `3` | Maximum grid columns. The grid only uses as many columns as there are snapshots, and never shrinks tiles below `min_tile_width` - extra snapshots wrap to additional rows instead. |
 | `rows` | number | `2` | Maximum grid rows. Together with columns this sets the snapshot capacity (`rows x columns`). |
+| `min_tile_width` | number | `240` | Smallest allowed tile width in pixels. Raise it for larger tiles (e.g. `400` for one tile per row on a phone-width popup). |
 | `hold_seconds` | number | `30` | Seconds the gallery stays after the last detection ends. `0` holds until you press **Clear**. |
 | `theme` | string | `default` | One of the built-in themes (below). |
 | `title` | string | `Frigate Detections` | Header title. |

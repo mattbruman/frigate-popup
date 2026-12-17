@@ -2,8 +2,8 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.4.0';
-const MIN_TILE_WIDTH = 180;
+const CARD_VERSION = '1.5.0';
+const MIN_TILE_WIDTH = 240;
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
 
@@ -33,6 +33,7 @@ const DEFAULT_CONFIG = {
   show_status: true,
   title: '',
   debug: false,
+  min_tile_width: MIN_TILE_WIDTH,
 };
 
 function prettify(name) {
@@ -719,6 +720,7 @@ class FrigatePopupCard extends HTMLElement {
       show_status: config.show_status !== false,
       title: typeof config.title === 'string' ? config.title : '',
       debug: config.debug === true,
+      min_tile_width: num(config.min_tile_width, MIN_TILE_WIDTH, 80),
     };
     this._cameraLookup = new Map(
       this._config.cameras.map((cam) => [FrigatePopupCard._normalize(cam), cam])
@@ -1064,9 +1066,10 @@ class FrigatePopupCard extends HTMLElement {
     let cols = Math.max(1, Math.min(this._config.columns, shown.length || 1));
     const width = this.offsetWidth;
     if (width > 80) {
+      const minTile = Math.max(80, this._config.min_tile_width || MIN_TILE_WIDTH);
       const maxCols = Math.max(
         1,
-        Math.floor((width - 28 + 6) / (MIN_TILE_WIDTH + 6))
+        Math.floor((width - 28 + 6) / (minTile + 6))
       );
       cols = Math.min(cols, maxCols);
     }
@@ -1456,6 +1459,7 @@ class FrigatePopupCardEditor extends HTMLElement {
       { name: 'labels', label: 'Labels to track (comma-separated)', type: 'text' },
       { name: 'columns', label: 'Columns', type: 'number', min: 1, max: 8 },
       { name: 'rows', label: 'Rows', type: 'number', min: 1, max: 8 },
+      { name: 'min_tile_width', label: 'Minimum tile width (px)', type: 'number', min: 80, max: 640 },
       { name: 'hold_seconds', label: 'Hold duration after last detection (seconds)', type: 'number', min: 0, max: 3600 },
       { name: 'title', label: 'Title', type: 'text' },
     ];
