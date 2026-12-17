@@ -2,7 +2,7 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.0.0';
+const CARD_VERSION = '1.1.0';
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
 
@@ -16,6 +16,7 @@ const THEMES = [
   { value: 'nostromo', label: 'Nostromo (MU/TH/UR terminal)' },
   { value: 'synthwave', label: 'Synthwave (neon sunset)' },
   { value: 'hal9000', label: 'HAL 9000 (calm and red)' },
+  { value: 'back_to_the_future', label: 'Back to the Future (flux capacitor)' },
 ];
 
 const DEFAULT_CONFIG = {
@@ -346,6 +347,68 @@ const STYLES = `
     height: 18px;
     width: 18px;
   }
+
+  .flux {
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: 0;
+  }
+
+  .flux .arm {
+    animation: fpc-fluxflash 1.8s linear infinite;
+    background: linear-gradient(
+      180deg,
+      #ff3b30 0%,
+      #ff9500 40%,
+      #ffd60a 70%,
+      rgba(255, 214, 10, 0) 100%
+    );
+    border-radius: 10px;
+    box-shadow:
+      0 0 18px 6px rgba(255, 90, 0, 0.5),
+      inset 0 0 6px rgba(255, 255, 255, 0.45);
+    height: 44%;
+    left: calc(50% - 7px);
+    opacity: 0.35;
+    position: absolute;
+    top: 50%;
+    transform-origin: top center;
+    width: 14px;
+  }
+
+  .flux .a1 {
+    transform: rotate(0deg);
+    animation-delay: 0s;
+  }
+
+  .flux .a2 {
+    transform: rotate(147deg);
+    animation-delay: 0.6s;
+  }
+
+  .flux .a3 {
+    transform: rotate(213deg);
+    animation-delay: 1.2s;
+  }
+
+  .flux .hub {
+    background: radial-gradient(circle at 40% 40%, #fffbe6, #ffd60a 45%, #ff3b30 80%);
+    border-radius: 50%;
+    box-shadow: 0 0 26px 9px rgba(255, 140, 0, 0.75);
+    height: 24px;
+    left: 50%;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 24px;
+  }
+
+  @keyframes fpc-fluxflash {
+    0%, 100% { opacity: 0.3; }
+    6% { opacity: 1; }
+    32% { opacity: 0.45; }
+  }
 `;
 
 const THEME_VARS = {
@@ -520,6 +583,31 @@ const THEME_VARS = {
       --fpc-letter-spacing: 0.16em;
     }
   `,
+  back_to_the_future: `
+    :host {
+      --fpc-bg: linear-gradient(180deg, #191b1f 0%, #101114 100%);
+      --fpc-surface: #1d2026;
+      --fpc-border: rgba(143, 152, 163, 0.65);
+      --fpc-text: #e8f4ff;
+      --fpc-dim: #7d8a99;
+      --fpc-accent: #ff9500;
+      --fpc-accent-2: #ffd60a;
+      --fpc-badge-bg: rgba(16, 17, 20, 0.85);
+      --fpc-badge-text: #ffd60a;
+      --fpc-font: 'Eurostile', 'Segoe UI', sans-serif;
+      --fpc-radius: 14px;
+      --fpc-glow: 0 0 9px rgba(255, 149, 0, 0.8);
+      --fpc-font-weight: 600;
+      --fpc-text-transform: uppercase;
+      --fpc-letter-spacing: 0.12em;
+    }
+    ha-card {
+      box-shadow:
+        inset 0 0 0 2px rgba(143, 152, 163, 0.35),
+        inset 0 0 34px rgba(255, 120, 0, 0.07),
+        0 0 18px rgba(255, 120, 0, 0.15);
+    }
+  `,
 };
 
 const DECORATIONS = {
@@ -532,6 +620,7 @@ const DECORATIONS = {
   nostromo: ['fpc-crt'],
   synthwave: ['fpc-sunset'],
   hal9000: [],
+  back_to_the_future: ['fpc-flux'],
 };
 
 class FrigatePopupCard extends HTMLElement {
@@ -980,6 +1069,7 @@ class FrigatePopupCard extends HTMLElement {
       <style>${STYLES}${THEME_VARS[theme] || ''}</style>
       <ha-card class="${decor}">
         <div class="frame">
+          ${theme === 'back_to_the_future' ? '<div class="flux" aria-hidden="true"><span class="arm a1"></span><span class="arm a2"></span><span class="arm a3"></span><span class="hub"></span></div>' : ''}
           <header>${headerParts.join('')}</header>
           ${chips ? `<div class="status">${chips}</div>` : ''}
           ${body}
