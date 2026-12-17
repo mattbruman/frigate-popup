@@ -1121,7 +1121,7 @@ class FrigatePopupCard extends HTMLElement {
           <header>${headerParts.join('')}</header>
           ${chips ? `<div class="status">${chips}</div>` : ''}
           ${body}
-          ${this._config.debug ? `<div class="debug">Debug: ${this._eventCount} event(s) received${this._lastEvent ? ` &middot; last: type=${this._escape(this._lastEvent.type)} camera=${this._escape(this._lastEvent.camera)} label=${this._escape(this._lastEvent.label)}` : ' &middot; none yet'}</div>` : ''}
+          ${this._config.debug ? `<div class="debug">Debug v${CARD_VERSION}: ${this._eventCount} event(s) received${this._lastEvent ? ` &middot; last: type=${this._escape(this._lastEvent.type)} camera=${this._escape(this._lastEvent.camera)} label=${this._escape(this._lastEvent.label)}` : ' &middot; none yet'}</div>` : ''}
         </div>
       </ha-card>
     `;
