@@ -2,7 +2,7 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.2.0';
+const CARD_VERSION = '1.3.0';
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
 
@@ -1029,18 +1029,11 @@ class FrigatePopupCard extends HTMLElement {
     const theme = this._config.theme;
     const decor = (DECORATIONS[theme] || []).join(' ');
 
-    const slots = this._config.columns * this._config.rows;
+    const capacity = this._config.columns * this._config.rows;
+    const shown = this._images.slice(0, capacity);
+    const cols = Math.max(1, Math.min(this._config.columns, shown.length || 1));
     const tiles = [];
-    for (let i = 0; i < slots; i++) {
-      const image = this._images[i];
-      if (!image) {
-        tiles.push(`
-          <div class="tile">
-            <div class="placeholder"><span class="placeholder-icon">&#128065;</span></div>
-          </div>
-        `);
-        continue;
-      }
+    for (const image of shown) {
       const url = this._imageUrls.get(image.id) || image.url;
       const time = this._config.show_timestamps ? this._formatTime(image.startTime) : '';
       const cam = this._config.show_camera_names ? prettify(image.camera) : '';
@@ -1105,7 +1098,7 @@ class FrigatePopupCard extends HTMLElement {
         </div>
       `;
     } else {
-      body = `<div class="grid" style="--fpc-columns: ${this._config.columns}">${tiles.join('')}</div>`;
+      body = `<div class="grid" style="--fpc-columns: ${cols}">${tiles.join('')}</div>`;
     }
 
     const headerParts = [];
