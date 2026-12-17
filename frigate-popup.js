@@ -2,7 +2,8 @@
  * active on any configured camera, then holds the gallery after the last
  * camera stops detecting. Works standalone or inside a Bubble Card popup. */
 
-const CARD_VERSION = '1.3.0';
+const CARD_VERSION = '1.4.0';
+const MIN_TILE_WIDTH = 180;
 const CARD_TAG = 'frigate-popup-card';
 const EDITOR_TAG = 'frigate-popup-card-editor';
 
@@ -254,16 +255,30 @@ const STYLES = `
     background: var(--fpc-surface);
     border: 1px solid var(--fpc-border);
     border-radius: 8px;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     position: relative;
-    aspect-ratio: 16 / 10;
   }
 
-  .tile img {
+  .tile .imgwrap {
+    aspect-ratio: 16 / 10;
+    position: relative;
+  }
+
+  .tile .imgwrap img {
     display: block;
     height: 100%;
     object-fit: cover;
     width: 100%;
+  }
+
+  .tile .stamp {
+    color: var(--fpc-dim);
+    font-size: 10px;
+    padding: 4px 6px 5px;
+    text-align: center;
+    text-transform: var(--fpc-text-transform);
   }
 
   .tile .label {
@@ -650,6 +665,8 @@ class FrigatePopupCard extends HTMLElement {
     this._unmatchedCameras = new Set();
     this._eventCount = 0;
     this._lastEvent = null;
+    this._lastWidth = 0;
+    this._resizeObserver = null;
 
     this._renderScheduled = false;
   }
@@ -731,6 +748,10 @@ class FrigatePopupCard extends HTMLElement {
 
   disconnectedCallback() {
     this._unsubscribe();
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
     if (this._holdTimer) {
       clearTimeout(this._holdTimer);
       this._holdTimer = null;
@@ -740,6 +761,15 @@ class FrigatePopupCard extends HTMLElement {
   connectedCallback() {
     if (this._hass && !this._unsubEvents && !this._subscribing) {
       this._subscribe();
+    }
+    if (typeof ResizeObserver !== 'undefined' && !this._resizeObserver) {
+      this._resizeObserver = new ResizeObserver(() => {
+        if (this.offsetWidth !== this._lastWidth) {
+          this._lastWidth = this.offsetWidth;
+          this._scheduleRender();
+        }
+      });
+      this._resizeObserver.observe(this);
     }
     this._scheduleRender();
   }
@@ -1031,7 +1061,15 @@ class FrigatePopupCard extends HTMLElement {
 
     const capacity = this._config.columns * this._config.rows;
     const shown = this._images.slice(0, capacity);
-    const cols = Math.max(1, Math.min(this._config.columns, shown.length || 1));
+    let cols = Math.max(1, Math.min(this._config.columns, shown.length || 1));
+    const width = this.offsetWidth;
+    if (width > 80) {
+      const maxCols = Math.max(
+        1,
+        Math.floor((width - 28 + 6) / (MIN_TILE_WIDTH + 6))
+      );
+      cols = Math.min(cols, maxCols);
+    }
     const tiles = [];
     for (const image of shown) {
       const url = this._imageUrls.get(image.id) || image.url;
@@ -1044,14 +1082,14 @@ class FrigatePopupCard extends HTMLElement {
       if (cam) {
         labelParts.push(`<span class="cam">${this._escape(cam)}</span>`);
       }
-      if (time) {
-        labelParts.push(`<span>${this._escape(time)}</span>`);
-      }
       const live = image.active ? '<span class="live"></span>' : '';
       tiles.push(`
         <div class="tile">
-          ${inner}
-          ${labelParts.length ? `<div class="label">${live}${labelParts.join('')}</div>` : ''}
+          <div class="imgwrap">
+            ${inner}
+            ${labelParts.length ? `<div class="label">${live}${labelParts.join('')}</div>` : ''}
+          </div>
+          ${time ? `<div class="stamp">${this._escape(time)}</div>` : ''}
         </div>
       `);
     }
